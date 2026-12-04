@@ -12,69 +12,84 @@ st.set_page_config(
 )
 # SQLite Database Setup
 def init_database():
-    conn = sqlite3.connect("guardian_incidents.db")
+    try:
+        conn = sqlite3.connect("guardian_incidents.db")
 
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS incidents (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            time TEXT,
-            risk TEXT,
-            alerts TEXT,
-            temperature INTEGER,
-            motion INTEGER,
-            sound INTEGER,
-            humidity INTEGER
-        )
-    """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS incidents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                time TEXT,
+                risk TEXT,
+                alerts TEXT,
+                temperature INTEGER,
+                motion INTEGER,
+                sound INTEGER,
+                humidity INTEGER
+            )
+        """)
 
-    conn.commit()
-    conn.close()
+        conn.commit()
+        conn.close()
+        return True
+    except sqlite3.Error as e:
+        import sys
+        print(f"Database init error: {e}", file=sys.stderr)
+        return False
 
 
 def save_incident(incident):
-    conn = sqlite3.connect("guardian_incidents.db")
+    try:
+        conn = sqlite3.connect("guardian_incidents.db")
 
-    conn.execute("""
-        INSERT INTO incidents
-        (time, risk, alerts, temperature, motion, sound, humidity)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    """, (
-        incident["Time"],
-        incident["Risk"],
-        incident["Alerts"],
-        incident["Temperature"],
-        incident["Motion"],
-        incident["Sound"],
-        incident["Humidity"]
-    ))
+        conn.execute("""
+            INSERT INTO incidents
+            (time, risk, alerts, temperature, motion, sound, humidity)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (
+            incident["Time"],
+            incident["Risk"],
+            incident["Alerts"],
+            incident["Temperature"],
+            incident["Motion"],
+            incident["Sound"],
+            incident["Humidity"]
+        ))
 
-    conn.commit()
-    conn.close()
+        conn.commit()
+        conn.close()
+    except sqlite3.Error as e:
+        import sys
+        print(f"Database save error: {e}", file=sys.stderr)
+        st.warning("⚠️ This incident could not be saved to the database. It remains in session history.")
 
 
 def load_incidents():
-    conn = sqlite3.connect("guardian_incidents.db")
+    try:
+        conn = sqlite3.connect("guardian_incidents.db")
 
-    df = pd.read_sql_query("""
-        SELECT
-            id AS ID,
-            time AS Time,
-            risk AS Risk,
-            alerts AS Alerts,
-            temperature AS Temperature,
-            motion AS Motion,
-            sound AS Sound,
-            humidity AS Humidity
-        FROM incidents
-        ORDER BY id DESC
-    """, conn)
+        df = pd.read_sql_query("""
+            SELECT
+                id AS ID,
+                time AS Time,
+                risk AS Risk,
+                alerts AS Alerts,
+                temperature AS Temperature,
+                motion AS Motion,
+                sound AS Sound,
+                humidity AS Humidity
+            FROM incidents
+            ORDER BY id DESC
+        """, conn)
 
-    conn.close()
-    return df
+        conn.close()
+        return df
+    except sqlite3.Error as e:
+        import sys
+        print(f"Database load error: {e}", file=sys.stderr)
+        return pd.DataFrame()
 
 
-init_database()
-# Premium Halloween Dashboard Styling
+_db_init_ok = init_database()
 st.markdown("""
 <style>
 .stApp {
@@ -147,6 +162,9 @@ if "history" not in st.session_state:
 if "incident_history" not in st.session_state:
     st.session_state.incident_history = []
 
+if "db_available" not in st.session_state:
+    st.session_state.db_available = True
+
 def generate_readings():
     return {
         "Temperature": random.randint(18, 65),
@@ -209,7 +227,8 @@ if st.sidebar.button("Generate New Sensor Readings"):
         }
 
         st.session_state.incident_history.append(incident_record)
-        save_incident(incident_record)
+        if st.session_state.get("db_available", True):
+            save_incident(incident_record)
 
 
 
@@ -219,6 +238,10 @@ alerts = detect_alerts(data)
 
 st.title("🎃 Halloween Guardian AI")
 st.caption("Intelligent Event Monitoring System")
+
+if not _db_init_ok:
+    st.error("⚠️ Database unavailable. Incident history will not be saved this session.")
+    st.session_state.db_available = False
 
 # Metrics
 c1, c2, c3, c4 = st.columns(4)
@@ -349,6 +372,7 @@ if st.session_state.history:
         file_name="guardian_sensor_history.csv",
         mime="text/csv"
     )
+    st.caption("The file will download to your browser's default download location.")
 else:
     st.info("Generate new readings to create sensor history.")
 
@@ -386,6 +410,7 @@ st.download_button(
     file_name="guardian_incident_report.txt",
     mime="text/plain"
 )
+st.caption("The file will download to your browser's default download location.")
 
 st.info("Demo mode: Sensor readings are simulated.")
 # Advanced Sensor Analytics
@@ -500,6 +525,7 @@ if not incidents.empty:
         file_name="guardian_incident_history.csv",
         mime="text/csv"
     )
+    st.caption("The file will download to your browser's default download location.")
 
 else:
     st.info(
